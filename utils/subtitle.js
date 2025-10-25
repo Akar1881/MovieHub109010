@@ -5,8 +5,12 @@ const { searchSubtitles } = require('wyzie-lib');
 const tr = require('googletrans');
 const translate = tr.default || tr;
 
-const BASE_DIR = path.join(__dirname, '..', 'subtitles');
 const BATCH_SIZE = 200;
+
+// Use a writable directory depending on environment
+const BASE_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'subtitles') // ✅ Vercel temporary storage
+  : path.join(__dirname, '..', 'subtitles'); // ✅ Local storage for development
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -91,7 +95,6 @@ async function fetchAndTranslateSubtitle(tmdbId, type, season = null, episode = 
       }
 
       const sub = subs.find(s => s.language === 'en') || subs[0];
-
       const srtContent = await downloadSubtitle(sub.url);
       const translatedSrt = await translateSubtitle(srtContent);
       const vttContent = srtToVtt(translatedSrt);
@@ -117,7 +120,6 @@ function getSubtitlePath(tmdbId, type, season = null, episode = null) {
     : path.join(BASE_DIR, 'tvshows', String(tmdbId), `season${season}`, `episode${episode}`);
 
   const vttPath = path.join(folderPath, 'kurdish.vtt');
-
   return fs.existsSync(vttPath) ? vttPath : null;
 }
 
