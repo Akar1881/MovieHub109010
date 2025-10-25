@@ -1,0 +1,365 @@
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                    KURDISH SUBTITLE SYSTEM - FLOW DIAGRAM                 ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│                             USER JOURNEY                                  │
+└──────────────────────────────────────────────────────────────────────────┘
+
+   User navigates to watch page
+            │
+            ▼
+   ┏━━━━━━━━━━━━━━━━━━┓
+   ┃  Watch Button    ┃  ◄── Centered overlay on player area
+   ┃  (Green, Large)  ┃      Background: rgba(0,0,0,0.9)
+   ┗━━━━━━━━━━━━━━━━━━┛
+            │
+            │ User clicks
+            ▼
+   ┏━━━━━━━━━━━━━━━━━━━━━━━━━┓
+   ┃   Progress Tracking     ┃
+   ┃  ┌─────────────────┐   ┃
+   ┃  │░░░░░░░░░░░░░░░░░│   ┃  ◄── Animated progress bar
+   ┃  └─────────────────┘   ┃
+   ┃  "Fetching subtitle..." ┃  ◄── Status text updates
+   ┗━━━━━━━━━━━━━━━━━━━━━━━━━┛
+            │
+            ▼
+   ┌─────────────────────────┐
+   │  Check Cache on Server  │
+   └─────────────────────────┘
+            │
+      ┌─────┴─────┐
+      │           │
+   Found      Not Found
+      │           │
+      │           ▼
+      │    ┌─────────────────────────┐
+      │    │ Fetch English Subtitle  │
+      │    │  (wyzie-lib library)    │
+      │    └─────────────────────────┘
+      │           │
+      │           ▼
+      │    ┌─────────────────────────┐
+      │    │   Translate to Kurdish  │
+      │    │   (200 lines/batch)     │
+      │    │   (googletrans API)     │
+      │    └─────────────────────────┘
+      │           │
+      │           ▼
+      │    ┌─────────────────────────┐
+      │    │  Convert SRT to VTT     │
+      │    └─────────────────────────┘
+      │           │
+      │           ▼
+      │    ┌─────────────────────────┐
+      │    │   Save to Disk/Cache    │
+      │    └─────────────────────────┘
+      │           │
+      └───────────┘
+            │
+            ▼
+   ┌─────────────────────────┐
+   │  Return Subtitle URL    │
+   └─────────────────────────┘
+            │
+            ▼
+   ┌─────────────────────────┐
+   │  Build Player URL with  │
+   │  Subtitle Parameter     │
+   └─────────────────────────┘
+            │
+            ▼
+   ┏━━━━━━━━━━━━━━━━━━━━━━━┓
+   ┃   Player Loads with    ┃
+   ┃  Kurdish Subtitle ON   ┃
+   ┗━━━━━━━━━━━━━━━━━━━━━━━┛
+
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│                         TECHNICAL FLOW                                    │
+└──────────────────────────────────────────────────────────────────────────┘
+
+┌───────────────┐      POST /subtitle/fetch       ┌───────────────┐
+│   Frontend    │─────────────────────────────────▶│   Backend     │
+│  (watch.ejs)  │  {tmdbId, type, season, episode}│(routes/       │
+│               │                                   │ subtitle.js)  │
+└───────────────┘                                   └───────┬───────┘
+      ▲                                                     │
+      │                                                     │ calls
+      │                                                     ▼
+      │                                             ┌───────────────┐
+      │                                             │utils/         │
+      │                                             │subtitle.js    │
+      │                                             └───────┬───────┘
+      │                                                     │
+      │                                              ┌──────┴────────┐
+      │                                              │               │
+      │                                          Cached?         Not Cached
+      │                                              │               │
+      │                                              │               ▼
+      │                                              │        ┌──────────────┐
+      │                                              │        │  wyzie-lib   │
+      │                                              │        │  (fetch sub) │
+      │                                              │        └──────┬───────┘
+      │                                              │               │
+      │                                              │               ▼
+      │                                              │        ┌──────────────┐
+      │                                              │        │ googletrans  │
+      │                                              │        │  (translate) │
+      │                                              │        └──────┬───────┘
+      │                                              │               │
+      │                                              │               ▼
+      │                                              │        ┌──────────────┐
+      │                                              │        │ srtToVtt()   │
+      │                                              │        └──────┬───────┘
+      │                                              │               │
+      │                                              │               ▼
+      │                                              │        ┌──────────────┐
+      │                                              │        │ fs.write()   │
+      │                                              │        └──────┬───────┘
+      │                                              │               │
+      │                                              └───────────────┘
+      │                                                      │
+      │    {success, subtitleUrl, fromCache}               │
+      └──────────────────────────────────────────────────────┘
+
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│                    FILE SYSTEM ORGANIZATION                               │
+└──────────────────────────────────────────────────────────────────────────┘
+
+subtitles/
+│
+├── movies/
+│   ├── 550/                    ◄── TMDB ID (Fight Club)
+│   │   └── kurdish.vtt         ◄── Translated VTT file
+│   │
+│   ├── 680/                    ◄── TMDB ID (Pulp Fiction)
+│   │   └── kurdish.vtt
+│   │
+│   └── 13/                     ◄── TMDB ID (Forrest Gump)
+│       └── kurdish.vtt
+│
+└── tvshows/
+    ├── 1399/                   ◄── TMDB ID (Game of Thrones)
+    │   ├── season1/
+    │   │   ├── episode1/
+    │   │   │   └── kurdish.vtt
+    │   │   ├── episode2/
+    │   │   │   └── kurdish.vtt
+    │   │   └── episode3/
+    │   │       └── kurdish.vtt
+    │   │
+    │   └── season2/
+    │       ├── episode1/
+    │       │   └── kurdish.vtt
+    │       └── episode2/
+    │           └── kurdish.vtt
+    │
+    └── 1396/                   ◄── TMDB ID (Breaking Bad)
+        └── season1/
+            └── episode1/
+                └── kurdish.vtt
+
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│                          ERROR HANDLING FLOW                              │
+└──────────────────────────────────────────────────────────────────────────┘
+
+   Subtitle fetch initiated
+            │
+            ▼
+   ┌─────────────────┐
+   │  Attempt 1      │
+   └────────┬────────┘
+            │
+       ┌────┴─────┐
+       │          │
+   Success     Failure
+       │          │
+       │          ▼
+       │   ┌─────────────┐
+       │   │  Wait 3 sec │
+       │   └──────┬──────┘
+       │          │
+       │          ▼
+       │   ┌─────────────────┐
+       │   │  Attempt 2      │
+       │   └────────┬────────┘
+       │            │
+       │       ┌────┴─────┐
+       │       │          │
+       │   Success     Failure
+       │       │          │
+       │       │          ▼
+       │       │   ┌─────────────┐
+       │       │   │  Wait 3 sec │
+       │       │   └──────┬──────┘
+       │       │          │
+       │       │          ▼
+       │       │   ┌─────────────────┐
+       │       │   │  Attempt 3      │
+       │       │   └────────┬────────┘
+       │       │            │
+       │       │       ┌────┴─────┐
+       │       │       │          │
+       │       │   Success     Failure
+       │       │       │          │
+       └───────┴───────┘          ▼
+            │              ┌─────────────────┐
+            │              │  Show Error     │
+            │              │  Wait 2 sec     │
+            │              │  Load Player    │
+            │              │  (No Subtitle)  │
+            │              └─────────────────┘
+            ▼
+   ┌─────────────────┐
+   │  Load Player    │
+   │  With Subtitle  │
+   └─────────────────┘
+
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│                    TV SHOW EPISODE CHANGE FLOW                            │
+└──────────────────────────────────────────────────────────────────────────┘
+
+   User watching S01E01 with subtitle
+            │
+            │ Changes episode dropdown to E02
+            ▼
+   ┌─────────────────────┐
+   │  Detect Change      │
+   │  Event Listener     │
+   └─────────┬───────────┘
+            │
+            ▼
+   ┌─────────────────────┐
+   │  Hide Player        │
+   │  Show Overlay       │
+   │  Reset Progress     │
+   └─────────┬───────────┘
+            │
+            ▼
+   ┏━━━━━━━━━━━━━━━━━━┓
+   ┃  Watch Button    ┃  ◄── User must click again
+   ┗━━━━━━━━━━━━━━━━━━┛
+            │
+            │ User clicks
+            ▼
+   [Process repeats for S01E02]
+
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│                         PROGRESS STATES                                   │
+└──────────────────────────────────────────────────────────────────────────┘
+
+State 1: Initial
+┌────────────────────────────┐
+│ ░░░░░░░░░░░░░░░░░░░░░░░░░░ │ 0%
+│ Preparing...               │
+└────────────────────────────┘
+
+State 2: Fetching
+┌────────────────────────────┐
+│ ████░░░░░░░░░░░░░░░░░░░░░░ │ 20%
+│ Fetching subtitle...       │
+└────────────────────────────┘
+
+State 3: Downloaded
+┌────────────────────────────┐
+│ ████████████░░░░░░░░░░░░░░ │ 50%
+│ Translating subtitle...    │
+└────────────────────────────┘
+
+State 4: Translating
+┌────────────────────────────┐
+│ ██████████████████░░░░░░░░ │ 70%
+│ Translating subtitle...    │
+└────────────────────────────┘
+
+State 5: Complete
+┌────────────────────────────┐
+│ ██████████████████████████ │ 100%
+│ Translation complete!      │
+└────────────────────────────┘
+
+State 6: Cached (Fast Path)
+┌────────────────────────────┐
+│ ██████████████████████████ │ 100%
+│ Subtitle loaded from cache!│
+└────────────────────────────┘
+
+State 7: Error
+┌────────────────────────────┐
+│ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ │ 100% (Red)
+│ Sorry, couldn't find any   │
+│ subtitles. [Error message] │
+└────────────────────────────┘
+
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│                      TRANSLATION BATCH PROCESS                            │
+└──────────────────────────────────────────────────────────────────────────┘
+
+Subtitle file (1000 lines of dialogue)
+            │
+            ▼
+   Split into batches of 200
+            │
+            ├── Batch 1 (lines 1-200)   ─┐
+            ├── Batch 2 (lines 201-400)  ├─► Translate in parallel
+            ├── Batch 3 (lines 401-600)  │   with googletrans API
+            ├── Batch 4 (lines 601-800)  │
+            └── Batch 5 (lines 801-1000)─┘
+                      │
+                      │ Wait 200ms between batches
+                      ▼
+            Combine translated batches
+                      │
+                      ▼
+          Reassemble with timing codes
+                      │
+                      ▼
+              Convert to VTT format
+                      │
+                      ▼
+               Save to disk
+
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│                     PLAYER URL CONSTRUCTION                               │
+└──────────────────────────────────────────────────────────────────────────┘
+
+Base URL:
+https://vidlink.pro/movie/550
+    │
+    ├─► Add color parameters
+    │   primaryColor=63b8bc
+    │   secondaryColor=a2a2a2
+    │   iconColor=eefdec
+    │
+    ├─► Add player settings
+    │   player=default
+    │   icons=default
+    │   title=true
+    │   poster=true
+    │   autoplay=true
+    │   nextbutton=false
+    │
+    └─► Add subtitle parameters
+        sub_file=http://yourdomain.com/subtitles/movies/550/kurdish.vtt
+        sub_label=Kurdish
+
+Final URL:
+https://vidlink.pro/movie/550?primaryColor=63b8bc&secondaryColor=a2a2a2
+&iconColor=eefdec&player=default&icons=default&title=true&poster=true
+&autoplay=true&nextbutton=false&sub_file=http://yourdomain.com/subtitles
+/movies/550/kurdish.vtt&sub_label=Kurdish
+
+═══════════════════════════════════════════════════════════════════════════
+
+                            END OF FLOW DIAGRAM
+
+═══════════════════════════════════════════════════════════════════════════
